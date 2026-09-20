@@ -3106,7 +3106,7 @@ function openForm(view, id) {
   const existing = id ? state[view].find((item) => item.id === id) : null;
   const generatedPrefixes = { serviceCatalog: "SV", courses: "C", financeIncome: "FI", financeExpenses: "EX", scbDeposits: "SCB", salesDailyInputs: "SD", staffFees: "HF", doctorDf: "DF", needleFees: "ND", followups: "FU", agents: "AG" };
   const generatedId = generatedPrefixes[view] ? `${generatedPrefixes[view]}-${String(Date.now()).slice(-6)}` : "";
-  const optionalFields = new Set(["note", "newCustomer", "oldCustomer", "deposit", "bl", "up", "courseUse", "cash", "transfer", "card", "spay", "total", "amount", "followupDate", "bankAccount", "price", "giftItems", "giftValue"]);
+  const optionalFields = new Set(["note", "newCustomer", "oldCustomer", "deposit", "bl", "up", "courseUse", "cash", "transfer", "card", "spay", "total", "amount", "followupDate", "bankAccount", "price", "giftItems", "giftValue", "allergy", "tag"]);
   setModalSize("default");
   const patientOptions = state.patients.map((patient) => (
     `<option value="${escapeHtml(patient.name)}" label="${escapeHtml(`${patient.id || "-"} · ${patient.phone || "-"}`)}"></option>`
@@ -3507,7 +3507,7 @@ function openBuyCourse(patientId) {
       </aside>
     </div>
   `;
-  const updateBuySummary = () => {
+  const updateBuySummary = ({ renderItems = true } = {}) => {
     const form = modal.querySelector("form");
     const selectedIds = [...form.querySelectorAll('input[name="catalogId"]:checked')].map((input) => input.value);
     const rows = selectedIds.map((id) => {
@@ -3530,14 +3530,22 @@ function openBuyCourse(patientId) {
     [...form.querySelectorAll('input[name^="customPrice-"]')].forEach((input) => {
       if (!currentPrices.has(input.name)) input.remove();
     });
-    modal.querySelector("#selectedCourseItems").innerHTML = rows.length ? rows.map((row) => {
-      const priceName = `customPrice-${escapeHtml(row.item.id)}`;
-      return `<div class="selected-price-row">
-        <span>${escapeHtml(row.item.name)} x${row.qty}</span>
-        <label><small>ราคา/หน่วย</small><input name="${priceName}" type="number" min="0" value="${row.unitPrice}" data-action="customBuyPrice" aria-label="ราคาพิเศษ ${escapeHtml(row.item.name)}"></label>
-        <strong>${money(row.total)}</strong>
-      </div>`;
-    }).join("") : "<p class='muted'>ยังไม่ได้เลือกรายการ</p>";
+    if (renderItems) {
+      modal.querySelector("#selectedCourseItems").innerHTML = rows.length ? rows.map((row) => {
+        const priceName = `customPrice-${escapeHtml(row.item.id)}`;
+        return `<div class="selected-price-row">
+          <span>${escapeHtml(row.item.name)} x${row.qty}</span>
+          <label><small>ราคา/หน่วย</small><input name="${priceName}" type="number" min="0" value="${row.unitPrice}" data-action="customBuyPrice" aria-label="ราคาพิเศษ ${escapeHtml(row.item.name)}"></label>
+          <strong>${money(row.total)}</strong>
+        </div>`;
+      }).join("") : "<p class='muted'>ยังไม่ได้เลือกรายการ</p>";
+    } else {
+      rows.forEach((row) => {
+        const input = form.querySelector(`[name="customPrice-${CSS.escape(row.item.id)}"]`);
+        const total = input?.closest(".selected-price-row")?.querySelector("strong");
+        if (total) total.textContent = money(row.total);
+      });
+    }
     modal.querySelector("#buySubtotal").textContent = money(subtotal);
     modal.querySelector("#buyNetTotal").textContent = money(net);
     modal.querySelector("#paymentNetTotal").textContent = money(net);
@@ -3630,18 +3638,8 @@ function openBuyCourse(patientId) {
       if (result) result.textContent = query ? `พบ ${visibleCount} รายการ` : "";
       return;
     }
-    const customPriceName = event.target.dataset.action === "customBuyPrice" ? event.target.name : "";
-    const customPriceSelection = customPriceName ? event.target.selectionStart : null;
-    updateBuySummary();
-    if (customPriceName) {
-      setTimeout(() => {
-        const input = modalFields.querySelector(`[name="${CSS.escape(customPriceName)}"]`);
-        if (!input) return;
-        input.focus();
-        const position = Math.min(Number(customPriceSelection ?? input.value.length), input.value.length);
-        input.setSelectionRange(position, position);
-      }, 0);
-    }
+    const isCustomPrice = event.target.dataset.action === "customBuyPrice";
+    updateBuySummary({ renderItems: !isCustomPrice });
   };
   updateBuySummary();
   modalSave.onclick = (event) => {
