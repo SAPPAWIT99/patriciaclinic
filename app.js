@@ -2320,12 +2320,11 @@ function renderAppointmentCalendar() {
       aria-pressed="${date === appointmentDate}" ${date === todayIso ? 'aria-current="date"' : ""}
       aria-label="${thaiDateLabel(date)} · ${rows.length} นัด">
       <span class="appointment-day-heading"><strong>${day}</strong>${rows.length ? `<small>${rows.length} นัด</small>` : ""}</span>
-      ${rows.slice(0, 2).map((item) => `<span class="appointment-day-preview">
+      ${rows.map((item) => `<span class="appointment-day-preview">
         <strong>${escapeHtml(appointmentTime24(item.time) || "-")}</strong>
         <span>${escapeHtml(item.patient || "-")}</span>
         <small>${escapeHtml(item.service || "-")}</small>
       </span>`).join("")}
-      ${rows.length > 2 ? `<span class="appointment-day-more">+${rows.length - 2}</span>` : ""}
     </button>`);
   }
   const selectedRows = byDate.get(appointmentDate) || [];
