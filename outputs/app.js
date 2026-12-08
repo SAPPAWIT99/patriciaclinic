@@ -145,6 +145,7 @@ let patientDetailTab = "records";
 let dashboardPeriod = "day";
 let dashboardPaymentMethod = "ทั้งหมด";
 let dashboardCalendarDate = "";
+let appointmentDate = todayIso;
 let developerSettingsOpen = false;
 let weeklySalesDays = 7;
 let outstandingPeriod = "all";
@@ -1142,12 +1143,14 @@ function renderDashboard() {
         <h2>Dashboard <b>LIVE</b></h2>
         <p>ภาพรวมคลินิกและระบบขายในหน้าจอเดียว</p>
       </div>
-      <div class="dashboard-marquee" aria-label="ประกาศอัปเดตข้อมูลคอร์ส">
-        <span>${icons.users} ${escapeHtml(dashboardMarqueeText())}</span>
-      </div>
-      <div class="dashboard-live-actions">
-        <span>${thaiDateLabel(todayIso, { weekday: "short" })}</span>
-        <button data-view="queue">${icons.queue}จัดการคิว</button>
+      <div class="dashboard-announcement">
+        <div class="dashboard-marquee" aria-label="ประกาศอัปเดตข้อมูลคอร์ส">
+          <span>${icons.users} ${escapeHtml(dashboardMarqueeText())}</span>
+        </div>
+        <div class="dashboard-live-actions">
+          <span>${thaiDateLabel(todayIso, { weekday: "short" })}</span>
+          <button data-view="queue">${icons.queue}จัดการคิว</button>
+        </div>
       </div>
     </section>
     ${renderDashboardDeveloperPanel()}
@@ -2230,6 +2233,116 @@ function renderListView(view) {
     </section>`;
 }
 
+function appointmentTime24(value) {
+  const text = String(value ?? "").trim();
+  const match = /^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?(?:\s*(AM|PM))?$/i.exec(text);
+  if (!match) return text;
+  const [, hours, minutes, period] = match;
+  let hour = Number(hours);
+  if (period) {
+    if (hour < 1 || hour > 12) return text;
+    hour = hour % 12 + (period.toUpperCase() === "PM" ? 12 : 0);
+  }
+  return hour < 24 ? `${String(hour).padStart(2, "0")}:${minutes}` : text;
+}
+
+function renderAppointmentTimePicker(value) {
+  const [hour, minute] = appointmentTime24(value).split(":");
+  const select = (name, label, length, selected) => {
+    const options = Array.from({ length }, (_, index) => {
+      const number = String(index).padStart(2, "0");
+      return `<option value="${number}" ${number === selected ? "selected" : ""}>${number}</option>`;
+    });
+    return `<select name="${name}" aria-label="${label}" required>
+      <option value="">${label}</option>${options.join("")}
+    </select>`;
+  };
+  return `<div class="appointment-time-picker">
+    ${select("appointmentHour", "ชั่วโมง", 24, hour)}
+    <span aria-hidden="true">:</span>
+    ${select("appointmentMinute", "นาที", 60, minute)}
+  </div>`;
+}
+
+function renderAppointmentCalendar() {
+  const monthKey = monthKeyFromDate(appointmentDate);
+  const [year, month] = monthKey.split("-").map(Number);
+  const firstDay = new Date(year, month - 1, 1);
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const weekdays = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
+  const byDate = new Map();
+  const appointments = state.appointments
+    .filter((item) => item.date?.startsWith(monthKey) && matchesSearch(item)
+      && (activeFilter === "ทั้งหมด" || item.status === activeFilter))
+    .sort((a, b) => appointmentTime24(a.time).localeCompare(appointmentTime24(b.time)));
+  appointments.forEach((item) => {
+    if (!byDate.has(item.date)) byDate.set(item.date, []);
+    byDate.get(item.date).push(item);
+  });
+  const cells = Array.from({ length: firstDay.getDay() }, () => '<span aria-hidden="true"></span>');
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const date = `${monthKey}-${String(day).padStart(2, "0")}`;
+    const rows = byDate.get(date) || [];
+    cells.push(`<button type="button" class="appointment-calendar-day" data-action="appointmentDay" data-date="${date}"
+      aria-pressed="${date === appointmentDate}" ${date === todayIso ? 'aria-current="date"' : ""}
+      aria-label="${thaiDateLabel(date)} · ${rows.length} นัด">
+      <span class="appointment-day-heading"><strong>${day}</strong>${rows.length ? `<small>${rows.length} นัด</small>` : ""}</span>
+      ${rows.slice(0, 2).map((item) => `<span class="appointment-day-preview">
+        <strong>${escapeHtml(appointmentTime24(item.time) || "-")}</strong>
+        <span>${escapeHtml(item.patient || "-")}</span>
+        <small>${escapeHtml(item.service || "-")}</small>
+      </span>`).join("")}
+      ${rows.length > 2 ? `<span class="appointment-day-more">+${rows.length - 2}</span>` : ""}
+    </button>`);
+  }
+  const selectedRows = byDate.get(appointmentDate) || [];
+  const monthLabel = firstDay.toLocaleDateString("th-TH", { month: "long", year: "numeric" });
+  return `<section class="panel appointment-calendar">
+    <div class="toolbar appointment-calendar-toolbar">
+      <div class="appointment-month-controls">
+        <button type="button" class="secondary" data-action="appointmentMonth" data-offset="-1" aria-label="เดือนก่อนหน้า" title="เดือนก่อนหน้า">&#8249;</button>
+        <h2>${monthLabel}</h2>
+        <button type="button" class="secondary" data-action="appointmentMonth" data-offset="1" aria-label="เดือนถัดไป" title="เดือนถัดไป">&#8250;</button>
+        <button type="button" class="secondary" data-action="appointmentToday">วันนี้</button>
+      </div>
+      <button type="button" data-action="add" data-view="appointments">${icons.plus}เพิ่มนัดหมาย</button>
+    </div>
+    <div class="filters">
+      ${["ทั้งหมด", ...viewConfig.appointments.filters].map((filter) => `<button type="button" class="${filter === activeFilter ? "active" : ""}" data-filter="${filter}" aria-pressed="${filter === activeFilter}">${filter}</button>`).join("")}
+    </div>
+    <div class="appointment-month-grid">
+      ${weekdays.map((day) => `<strong class="appointment-weekday">${day}</strong>`).join("")}
+      ${cells.join("")}
+    </div>
+    <section class="appointment-day-agenda">
+      <h3>${thaiDateLabel(appointmentDate, { weekday: "long" })} · ${selectedRows.length} นัด</h3>
+      ${selectedRows.length ? selectedRows.map(renderAppointmentAgendaItem).join("") : `<p class="muted">${searchTerm || activeFilter !== "ทั้งหมด" ? "ไม่พบนัดหมายที่ตรงกับตัวกรอง" : "ไม่มีนัดหมาย"}</p>`}
+    </section>
+  </section>`;
+}
+
+function renderAppointmentAgendaItem(item) {
+  const id = escapeHtml(item.id);
+  const details = [
+    ["เบอร์โทร", item.phone || patientByName(item.patient).phone],
+    ["แพทย์", item.doctor],
+    ["บริการ", item.service]
+  ];
+  return `<article class="appointment-agenda-item">
+    <header class="appointment-agenda-heading">
+      <h4><span>${escapeHtml(appointmentTime24(item.time) || "-")}</span> ${escapeHtml(item.patient || "-")}</h4>
+      ${badge(item.status || "-")}
+    </header>
+    <dl class="appointment-details">
+      ${details.map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(value || "-")}</dd></div>`).join("")}
+    </dl>
+    <div class="appointment-detail-actions">
+      <button type="button" class="secondary" data-action="edit" data-view="appointments" data-id="${id}">${icons.edit}แก้ไข</button>
+      <button type="button" class="danger" data-action="delete" data-view="appointments" data-id="${id}">${icons.trash}ลบ</button>
+    </div>
+  </article>`;
+}
+
 function patientCourses(patientName) {
   return state.courses.filter((item) => item.patient === patientName);
 }
@@ -2635,7 +2748,7 @@ function renderPatientHistory(patient, records, courses) {
 
 function renderPatientAppointments(appointments) {
   if (!appointments.length) return emptyState();
-  return `<div class="timeline">${appointments.map((item) => `<article class="timeline-item"><strong>${escapeHtml(item.date)} · ${escapeHtml(item.time)}</strong><span>${escapeHtml(item.service)} · ${escapeHtml(item.doctor)}</span>${badge(item.status)}</article>`).join("")}</div>`;
+  return `<div class="timeline">${appointments.map((item) => `<article class="timeline-item"><strong>${escapeHtml(item.date)} · ${escapeHtml(appointmentTime24(item.time))}</strong><span>${escapeHtml(item.service)} · ${escapeHtml(item.doctor)}</span>${badge(item.status)}</article>`).join("")}</div>`;
 }
 
 function receiptItemsFromBill(bill) {
@@ -2913,7 +3026,7 @@ const viewConfig = {
   appointments: {
     addLabel: "เพิ่มนัดหมาย",
     filters: ["ยืนยันแล้ว", "รอยืนยัน", "ยกเลิก"],
-    fields: [["id", "รหัสนัด"], ["patient", "คนไข้"], ["doctor", "แพทย์"], ["date", "วันที่", "date"], ["time", "เวลา", "time"], ["service", "บริการ"], ["status", "สถานะ"]],
+    fields: [["patient", "คนไข้"], ["phone", "เบอร์โทร", "tel"], ["doctor", "แพทย์"], ["date", "วันที่", "date"], ["time", "เวลา", "time"], ["service", "บริการ"], ["status", "สถานะ"]],
     columns: [
       { label: "วันที่", key: "date" }, { label: "เวลา", key: "time" }, { label: "คนไข้", key: "patient" },
       { label: "แพทย์", key: "doctor" }, { label: "บริการ", key: "service" }, { label: "สถานะ", key: "status", render: (row) => badge(row.status) }
@@ -3133,9 +3246,12 @@ function openForm(view, id) {
       : !existing && view === "courses" && key === "total" ? 1
       : !existing && view === "courses" && key === "status" ? "ใช้งานอยู่"
       : !existing && (key === "dfPercent" || key === "commissionPercent") ? 10
+      : view === "appointments" && key === "date" ? appointmentDate
       : key === "date" || key === "lastVisit" || key === "startDate" ? todayIso
       : "";
-    const value = existing?.[key] ?? defaultValue;
+    const value = view === "appointments" && key === "phone" && existing
+      ? existing.phone || patientByName(existing.patient).phone || ""
+      : existing?.[key] ?? defaultValue;
     const full = type === "textarea" ? " full" : "";
     const required = key === "nextDate" || optionalFields.has(key) ? "" : " required";
     const listAttr = view === "appointments" && key === "patient"
@@ -3150,7 +3266,9 @@ function openForm(view, id) {
           ? ' list="serviceStatusOptions" autocomplete="off"'
           : "";
     const readonlyAttr = !existing && key === "id" && (view === "patients" || view === "serviceCatalog" || view === "courses") ? " readonly" : "";
-    const control = type === "textarea"
+    const control = view === "appointments" && key === "time"
+      ? renderAppointmentTimePicker(value)
+      : type === "textarea"
       ? `<textarea name="${key}"${required}>${escapeHtml(value)}</textarea>`
       : `<input name="${key}" type="${type}" value="${escapeHtml(value)}"${listAttr}${readonlyAttr}${required}>`;
     const nameSuggestions = view === "patients" && key === "name"
@@ -3161,6 +3279,27 @@ function openForm(view, id) {
     + (view === "appointments" ? `<datalist id="appointmentPatientOptions">${patientOptions}</datalist>` : "")
     + (view === "courses" ? `<datalist id="coursePatientOptions">${patientOptions}</datalist><datalist id="courseCatalogOptions">${courseOptions}</datalist>` : "")
     + (view === "serviceCatalog" ? `<datalist id="serviceCategoryOptions">${serviceCategoryOptions}</datalist><datalist id="serviceStatusOptions">${serviceStatusOptions}</datalist>` : "");
+  if (view === "appointments") {
+    const phoneInput = modalFields.querySelector('[name="phone"]');
+    let previousPhone = phoneInput.value;
+    modalFields.onclick = (event) => {
+      const dateInput = event.target.closest('input[name="date"]');
+      if (!dateInput?.showPicker) return;
+      try {
+        dateInput.showPicker();
+        event.preventDefault();
+      } catch {
+        // The browser's native date control remains available.
+      }
+    };
+    modalFields.oninput = (event) => {
+      if (event.target.name !== "patient") return;
+      const patient = patientByName(event.target.value.trim());
+      const phone = patient.phone || "";
+      if (!phoneInput.value || phoneInput.value === previousPhone) phoneInput.value = phone;
+      previousPhone = phone;
+    };
+  }
   if (view === "courses") {
     modalFields.oninput = (event) => {
       if (event.target.name !== "course") return;
@@ -3197,6 +3336,18 @@ function openForm(view, id) {
     if (activeForm && !activeForm.reportValidity()) return;
     const form = new FormData(activeForm);
     const item = Object.fromEntries(form.entries());
+    if (view === "appointments") {
+      item.id = existing?.id || `APT-${crypto.randomUUID()}`;
+      item.time = `${form.get("appointmentHour")}:${form.get("appointmentMinute")}`;
+      delete item.appointmentHour;
+      delete item.appointmentMinute;
+      item.phone = item.phone.trim();
+      if (!item.phone) {
+        modalFields.querySelector('[name="phone"]').value = "";
+        activeForm.reportValidity();
+        return;
+      }
+    }
     setup.fields.forEach(([key, , type]) => {
       if (type === "number") item[key] = Number(item[key]);
     });
@@ -3232,6 +3383,7 @@ function openForm(view, id) {
     saveState();
     modal.close();
     if (view === "serviceCatalog") currentView = "services";
+    if (view === "appointments" && item.date) appointmentDate = item.date;
     render();
   };
   modal.showModal();
@@ -4312,6 +4464,7 @@ function render() {
   else if (currentView === "dailyReport") contentEl.innerHTML = renderDailyReport();
   else if (currentView === "incomeExpense") contentEl.innerHTML = renderIncomeExpenseManager();
   else if (currentView === "patients") contentEl.innerHTML = renderPatientsCenter();
+  else if (currentView === "appointments") contentEl.innerHTML = renderAppointmentCalendar();
   else if (currentView === "financeSummary") contentEl.innerHTML = renderFinanceSummary();
   else if (currentView === "outstanding") contentEl.innerHTML = renderOutstandingPayments();
   else if (currentView === "courses") contentEl.innerHTML = renderCourseDeductionManager();
@@ -4352,6 +4505,21 @@ contentEl.addEventListener("click", (event) => {
   if (button.dataset.action === "dashboardCalendarDay") {
     dashboardCalendarDate = button.dataset.date || todayIso;
     render();
+  }
+  if (button.dataset.action === "appointmentMonth") {
+    const [year, month] = monthKeyFromDate(appointmentDate).split("-").map(Number);
+    const date = new Date(year, month - 1 + Number(button.dataset.offset), 1);
+    appointmentDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-01`;
+    render();
+    contentEl.querySelector(`[data-action="appointmentMonth"][data-offset="${button.dataset.offset}"]`)?.focus();
+  }
+  if (button.dataset.action === "appointmentToday" || button.dataset.action === "appointmentDay") {
+    appointmentDate = button.dataset.date || todayIso;
+    render();
+    contentEl.querySelector(`[data-action="appointmentDay"][data-date="${appointmentDate}"]`)?.focus({ preventScroll: true });
+    if (button.dataset.action === "appointmentDay" && event.detail) {
+      contentEl.querySelector(".appointment-day-agenda h3")?.scrollIntoView({ block: "nearest" });
+    }
   }
   if (button.dataset.action === "outstandingPeriod") {
     outstandingPeriod = button.dataset.period || "all";
