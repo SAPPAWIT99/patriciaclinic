@@ -373,7 +373,7 @@ function escapeHtml(value) {
 }
 
 function badge(text) {
-  const type = ["ชำระแล้ว", "ยืนยันแล้ว", "พร้อมใช้", "ใช้งานอยู่"].includes(text) ? "ok"
+  const type = ["ชำระแล้ว", "ยืนยันแล้ว", "พร้อมใช้", "ใช้งานอยู่", "ทำแล้ว"].includes(text) ? "ok"
     : ["รอชำระ", "รอยืนยัน", "ใกล้หมด", "รอตรวจ", "พักคอร์ส"].includes(text) ? "warn"
     : ["หมด", "ยกเลิก"].includes(text) ? "danger" : "info";
   return `<span class="badge ${type}">${escapeHtml(text)}</span>`;
@@ -2264,6 +2264,39 @@ function renderAppointmentTimePicker(value) {
   </div>`;
 }
 
+function appointmentTimeConflict(date, time, id) {
+  return state.appointments.some((row) => row.id !== id && row.date === date
+    && row.status !== "ยกเลิก" && appointmentTime24(row.time) === time);
+}
+
+function canSaveAppointmentTime(item, existing) {
+  if (item.status === "ยกเลิก") return true;
+  if (existing && existing.status !== "ยกเลิก" && existing.date === item.date
+      && appointmentTime24(existing.time) === item.time) return true;
+  if (!appointmentTimeConflict(item.date, item.time, item.id)) return true;
+  alert(`เวลา ${item.time} มีนัดอยู่แล้ว กรุณาเลือกเวลาอื่น`);
+  return false;
+}
+
+function renderAppointmentAvailability(date) {
+  const slots = Array.from({ length: 20 }, (_, index) => {
+    const hour = String(10 + Math.floor(index / 2)).padStart(2, "0");
+    return `${hour}:${index % 2 ? "30" : "00"}`;
+  }).map((time) => ({ time, busy: appointmentTimeConflict(date, time) }));
+  const free = slots.filter(({ busy }) => !busy).length;
+  return `<details class="appointment-availability">
+    <summary>
+      <span class="appointment-availability-ring" style="--available: ${free / slots.length * 100}%" aria-hidden="true"><b>${free}</b></span>
+      <span><strong>ว่าง ${free} · มีนัด ${slots.length - free}</strong><small>${thaiDateLabel(date)} · 10:00–19:30</small></span>
+      <span aria-hidden="true">&#9662;</span>
+    </summary>
+    <div class="appointment-availability-slots">
+      ${slots.map(({ time, busy }) => `<button type="button" class="secondary" data-action="appointmentSlot" data-time="${time}"
+        aria-label="${time} ${busy ? "มีนัดแล้ว" : "ว่าง"}" ${busy ? "disabled" : ""}>${time}</button>`).join("")}
+    </div>
+  </details>`;
+}
+
 function renderAppointmentCalendar() {
   const monthKey = monthKeyFromDate(appointmentDate);
   const [year, month] = monthKey.split("-").map(Number);
@@ -2305,7 +2338,10 @@ function renderAppointmentCalendar() {
         <button type="button" class="secondary" data-action="appointmentMonth" data-offset="1" aria-label="เดือนถัดไป" title="เดือนถัดไป">&#8250;</button>
         <button type="button" class="secondary" data-action="appointmentToday">วันนี้</button>
       </div>
-      <button type="button" data-action="add" data-view="appointments">${icons.plus}เพิ่มนัดหมาย</button>
+      <div class="appointment-booking-tools">
+        ${renderAppointmentAvailability(appointmentDate)}
+        <button type="button" data-action="add" data-view="appointments">${icons.plus}เพิ่มนัดหมาย</button>
+      </div>
     </div>
     <div class="filters">
       ${["ทั้งหมด", ...viewConfig.appointments.filters].map((filter) => `<button type="button" class="${filter === activeFilter ? "active" : ""}" data-filter="${filter}" aria-pressed="${filter === activeFilter}">${filter}</button>`).join("")}
@@ -2323,6 +2359,7 @@ function renderAppointmentCalendar() {
 
 function renderAppointmentAgendaItem(item) {
   const id = escapeHtml(item.id);
+  const isOpen = !["ทำแล้ว", "ยกเลิก"].includes(item.status);
   const details = [
     ["เบอร์โทร", item.phone || patientByName(item.patient).phone],
     ["แพทย์", item.doctor],
@@ -2337,10 +2374,55 @@ function renderAppointmentAgendaItem(item) {
       ${details.map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(value || "-")}</dd></div>`).join("")}
     </dl>
     <div class="appointment-detail-actions">
+      ${isOpen ? `
+        <button type="button" data-action="completeAppointment" data-id="${id}">ทำแล้ว</button>
+        <button type="button" class="secondary" data-action="rescheduleAppointment" data-id="${id}">${icons.calendar}เลื่อนนัด</button>
+      ` : ""}
       <button type="button" class="secondary" data-action="edit" data-view="appointments" data-id="${id}">${icons.edit}แก้ไข</button>
       <button type="button" class="danger" data-action="delete" data-view="appointments" data-id="${id}">${icons.trash}ลบ</button>
     </div>
   </article>`;
+}
+
+function openRescheduleAppointment(id) {
+  const item = state.appointments.find((row) => row.id === id);
+  if (!item || ["ทำแล้ว", "ยกเลิก"].includes(item.status)) return;
+  setModalSize("compact");
+  modalTitle.textContent = "เลื่อนนัด";
+  modalSave.textContent = "บันทึกวันนัดใหม่";
+  modalFields.oninput = null;
+  modalFields.onclick = null;
+  modalFields.innerHTML = `
+    <div class="field full"><strong>${escapeHtml(item.patient || "-")}</strong></div>
+    <div class="field full">
+      <label for="rescheduleAppointmentDate">วันที่นัดใหม่</label>
+      <input id="rescheduleAppointmentDate" name="date" type="date" value="${escapeHtml(item.date)}" required>
+    </div>
+    <div class="field full">
+      <label>เวลานัดใหม่</label>
+      ${renderAppointmentTimePicker(item.time)}
+    </div>`;
+  modalSave.onclick = (event) => {
+    event.preventDefault();
+    const form = modal.querySelector("form");
+    if (!form.reportValidity()) return;
+    const current = state.appointments.find((row) => row.id === id);
+    if (!current || ["ทำแล้ว", "ยกเลิก"].includes(current.status)) {
+      modal.close();
+      render();
+      return;
+    }
+    const data = new FormData(form);
+    const date = data.get("date");
+    const time = `${data.get("appointmentHour")}:${data.get("appointmentMinute")}`;
+    if (!canSaveAppointmentTime({ ...current, date, time }, current)) return;
+    Object.assign(current, { date, time });
+    appointmentDate = date;
+    saveState();
+    modal.close();
+    render();
+  };
+  modal.showModal();
 }
 
 function patientCourses(patientName) {
@@ -3025,7 +3107,7 @@ const viewConfig = {
   },
   appointments: {
     addLabel: "เพิ่มนัดหมาย",
-    filters: ["ยืนยันแล้ว", "รอยืนยัน", "ยกเลิก"],
+    filters: ["ยืนยันแล้ว", "รอยืนยัน", "ทำแล้ว", "ยกเลิก"],
     fields: [["patient", "คนไข้"], ["phone", "เบอร์โทร", "tel"], ["doctor", "แพทย์"], ["date", "วันที่", "date"], ["time", "เวลา", "time"], ["service", "บริการ"], ["status", "สถานะ"]],
     columns: [
       { label: "วันที่", key: "date" }, { label: "เวลา", key: "time" }, { label: "คนไข้", key: "patient" },
@@ -3213,7 +3295,7 @@ const viewConfig = {
   }
 };
 
-function openForm(view, id) {
+function openForm(view, id, { appointmentTime = "" } = {}) {
   syncStaffSalesLabels();
   const setup = viewConfig[view];
   const existing = id ? state[view].find((item) => item.id === id) : null;
@@ -3247,6 +3329,7 @@ function openForm(view, id) {
       : !existing && view === "courses" && key === "status" ? "ใช้งานอยู่"
       : !existing && (key === "dfPercent" || key === "commissionPercent") ? 10
       : view === "appointments" && key === "date" ? appointmentDate
+      : view === "appointments" && key === "time" ? appointmentTime
       : key === "date" || key === "lastVisit" || key === "startDate" ? todayIso
       : "";
     const value = view === "appointments" && key === "phone" && existing
@@ -3339,6 +3422,7 @@ function openForm(view, id) {
     if (view === "appointments") {
       item.id = existing?.id || `APT-${crypto.randomUUID()}`;
       item.time = `${form.get("appointmentHour")}:${form.get("appointmentMinute")}`;
+      if (!canSaveAppointmentTime(item, existing)) return;
       delete item.appointmentHour;
       delete item.appointmentMinute;
       item.phone = item.phone.trim();
@@ -4519,6 +4603,18 @@ contentEl.addEventListener("click", (event) => {
     contentEl.querySelector(`[data-action="appointmentDay"][data-date="${appointmentDate}"]`)?.focus({ preventScroll: true });
     if (button.dataset.action === "appointmentDay" && event.detail) {
       contentEl.querySelector(".appointment-day-agenda h3")?.scrollIntoView({ block: "nearest" });
+    }
+  }
+  if (button.dataset.action === "appointmentSlot") {
+    openForm("appointments", undefined, { appointmentTime: button.dataset.time });
+  }
+  if (button.dataset.action === "rescheduleAppointment") openRescheduleAppointment(button.dataset.id);
+  if (button.dataset.action === "completeAppointment") {
+    const item = state.appointments.find((row) => row.id === button.dataset.id);
+    if (item && !["ทำแล้ว", "ยกเลิก"].includes(item.status)) {
+      item.status = "ทำแล้ว";
+      saveState();
+      render();
     }
   }
   if (button.dataset.action === "outstandingPeriod") {

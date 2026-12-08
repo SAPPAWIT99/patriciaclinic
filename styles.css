@@ -7449,6 +7449,75 @@ body {
   gap: 8px;
 }
 
+.appointment-booking-tools {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.appointment-availability {
+  width: min(240px, 100%);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.appointment-availability summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.appointment-availability summary small {
+  display: block;
+  color: var(--muted);
+}
+
+.appointment-availability-ring {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: conic-gradient(#17815f var(--available), #bc5460 0);
+}
+
+.appointment-availability-ring b {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.appointment-availability-slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px;
+}
+
+.appointment-availability-slots button {
+  min-height: 32px;
+  padding: 2px;
+  justify-content: center;
+  font-size: 12px;
+}
+
+.appointment-availability-slots button:disabled {
+  background: #f9e8ea;
+  color: #833843;
+  opacity: 1;
+  cursor: default;
+  transform: none;
+}
+
 .appointment-month-controls h2 {
   margin: 0;
   font-size: 17px;
