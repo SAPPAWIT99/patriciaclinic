@@ -7626,7 +7626,12 @@ body {
 
 .appointment-day-agenda {
   display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.appointment-day-agenda > :not(.appointment-agenda-item) {
+  grid-column: 1 / -1;
 }
 
 .appointment-day-agenda h3,
@@ -7637,8 +7642,8 @@ body {
 
 .appointment-day-agenda .appointment-agenda-item {
   display: grid;
-  gap: 8px;
-  padding: 12px;
+  gap: 6px;
+  padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
@@ -7659,8 +7664,8 @@ body {
 
 .appointment-details {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-  gap: 6px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 4px 8px;
   margin: 0;
 }
 
@@ -7694,6 +7699,10 @@ body {
 }
 
 @media (max-width: 620px) {
+  .appointment-day-agenda {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .appointment-month-grid .appointment-calendar-day {
     padding: 3px;
   }
