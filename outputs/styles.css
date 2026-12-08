@@ -7549,7 +7549,7 @@ body {
   align-items: stretch;
   justify-content: start;
   gap: 4px;
-  min-height: 172px;
+  height: 172px;
   min-width: 0;
   overflow: hidden;
   padding: 5px;
@@ -7584,7 +7584,8 @@ body {
   font-size: 16px;
 }
 
-.appointment-day-heading small {
+.appointment-day-heading small,
+.appointment-day-more {
   color: #176048;
   font-size: 12px;
   line-height: 1.3;
