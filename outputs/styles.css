@@ -7650,6 +7650,17 @@ body {
   overflow-wrap: anywhere;
 }
 
+.appointment-holiday-label.appointment-observance,
+.appointment-holiday-detail.appointment-observance {
+  background: #dceeff;
+  color: #1a4f76;
+}
+
+.appointment-observance-source {
+  margin: 0;
+  font-size: 12px;
+}
+
 .appointment-day-preview {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

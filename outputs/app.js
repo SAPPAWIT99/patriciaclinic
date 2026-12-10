@@ -2298,15 +2298,58 @@ function renderAppointmentAvailability(date) {
 }
 
 const thaiHolidaysByYear = new Map();
+let thaiObservanceFeed;
+
+function addCalendarEvent(days, date, event) {
+  const events = days.get(date) || [];
+  const existing = events.findIndex((item) => item.name === event.name);
+  if (existing < 0) events.push(event);
+  else if (event.isHoliday) events[existing] = event;
+  days.set(date, events);
+}
+
+function addThaiObservances(year, days) {
+  const januaryFirst = new Date(Date.UTC(year, 0, 1)).getUTCDay();
+  const childrenDay = 8 + ((6 - januaryFirst + 7) % 7);
+  const events = [
+    [`01-${String(childrenDay).padStart(2, "0")}`, "วันเด็กแห่งชาติ"],
+    ["01-16", "วันครู"],
+    ["02-14", "วันวาเลนไทน์"],
+    ["09-24", "วันมหิดล"],
+    ["10-31", "วันฮาโลวีน"],
+    ["12-24", "วันคริสต์มาสอีฟ"],
+    ["12-25", "วันคริสต์มาส"]
+  ];
+  // Thai lunar dates verified against Duangma's Loy Krathong calendar.
+  const loyKrathong = { 2023: "11-27", 2024: "11-15", 2025: "11-05", 2026: "11-24", 2027: "11-13", 2028: "11-01", 2029: "11-20" };
+  if (loyKrathong[year]) events.push([loyKrathong[year], "วันลอยกระทง"]);
+  const chinese = new Intl.DateTimeFormat("en-u-ca-chinese", { timeZone: "UTC", month: "numeric", day: "numeric" });
+  for (let offset = 0; offset < 60; offset += 1) {
+    const date = new Date(Date.UTC(year, 0, 1 + offset));
+    const parts = chinese.formatToParts(date);
+    if (parts.some(({ type, value }) => type === "month" && value === "1")
+        && parts.some(({ type, value }) => type === "day" && value === "1")) {
+      events.push([date.toISOString().slice(5, 10), "วันตรุษจีน"]);
+      break;
+    }
+  }
+  for (const [day, name] of events) addCalendarEvent(days, `${year}-${day}`, { name, isHoliday: false });
+}
 
 function loadThaiHolidays(year) {
   if (thaiHolidaysByYear.has(year)) return thaiHolidaysByYear.get(year);
   const entry = { days: new Map(), status: "loading" };
+  addThaiObservances(year, entry.days);
   thaiHolidaysByYear.set(year, entry);
-  fetch(`https://thxi.org/data/holidays/v1/${year}.json`, {
+  const fetchOptions = {
     credentials: "omit",
-    referrerPolicy: "no-referrer",
-    signal: AbortSignal.timeout(8000)
+    referrerPolicy: "no-referrer"
+  };
+  thaiObservanceFeed ??= fetch("https://openworkdays.com/api/v1/th.json", {
+    ...fetchOptions, signal: AbortSignal.timeout(8000)
+  }).then((response) => response.ok ? response.json() : null).catch(() => null);
+  const holidaysFeed = fetch(`https://thxi.org/data/holidays/v1/${year}.json`, {
+    ...fetchOptions, signal: AbortSignal.timeout(8000)
   })
     .then((response) => {
       if (!response.ok) throw new Error("Holiday calendar unavailable");
@@ -2322,24 +2365,36 @@ function loadThaiHolidays(year) {
           provisional: holiday.status !== "confirmed",
           isHoliday: Boolean(holiday.dayOff?.government || holiday.dayOff?.private)
         };
-        const events = entry.days.get(holiday.date) || [];
-        events.push(day);
-        entry.days.set(holiday.date, events);
+        addCalendarEvent(entry.days, holiday.date, day);
       }
       entry.status = "ready";
     })
-    .catch(() => { entry.status = "unavailable"; })
-    .finally(() => {
-      if (currentView === "appointments" && Number(appointmentDate.slice(0, 4)) === year) {
-        const focused = contentEl.contains(document.activeElement) ? document.activeElement.dataset : null;
-        render();
-        if (focused?.action) {
-          [...contentEl.querySelectorAll("[data-action]")].find((button) =>
-            Object.keys(focused).every((key) => button.dataset[key] === focused[key])
-          )?.focus({ preventScroll: true });
-        }
+    .catch(() => { entry.status = "unavailable"; });
+  Promise.all([holidaysFeed, thaiObservanceFeed]).then(([, feed]) => {
+    const observances = feed?.years?.[year]?.holidays;
+    const childrenDay = Array.isArray(observances)
+      ? observances.find((item) => item?.name === "National Children's Day")
+      : null;
+    if (typeof childrenDay?.date === "string" && childrenDay.date.startsWith(`${year}-01-`)
+        && /^\d{4}-01-(0[89]|1[0-4])$/.test(childrenDay.date)) {
+      for (const [date, events] of entry.days) {
+        if (date === childrenDay.date) continue;
+        const remaining = events.filter((event) => event.name !== "วันเด็กแห่งชาติ" || event.isHoliday);
+        if (remaining.length) entry.days.set(date, remaining);
+        else entry.days.delete(date);
       }
-    });
+      addCalendarEvent(entry.days, childrenDay.date, { name: "วันเด็กแห่งชาติ", isHoliday: false });
+    }
+    if (currentView === "appointments" && Number(appointmentDate.slice(0, 4)) === year) {
+      const focused = contentEl.contains(document.activeElement) ? document.activeElement.dataset : null;
+      render();
+      if (focused?.action) {
+        [...contentEl.querySelectorAll("[data-action]")].find((button) =>
+          Object.keys(focused).every((key) => button.dataset[key] === focused[key])
+        )?.focus({ preventScroll: true });
+      }
+    }
+  });
   return entry;
 }
 
@@ -2371,7 +2426,7 @@ function renderAppointmentCalendar() {
       aria-pressed="${date === appointmentDate}" ${date === todayIso ? 'aria-current="date"' : ""}
       aria-label="${thaiDateLabel(date)} · ${rows.length} นัด${holidayLabel ? ` · ${escapeHtml(holidayLabel)}` : ""}">
       <span class="appointment-day-heading"><strong>${day}</strong>${rows.length ? `<small>${rows.length} นัด</small>` : ""}</span>
-      ${holidayLabel ? `<span class="appointment-holiday-label" title="${escapeHtml(holidayLabel)}">${escapeHtml(holidayLabel)}</span>` : ""}
+      ${holidayLabel ? `<span class="appointment-holiday-label${holidaysToday.some((item) => item.isHoliday) ? "" : " appointment-observance"}" title="${escapeHtml(holidayLabel)}">${escapeHtml(holidayLabel)}</span>` : ""}
       ${rows.slice(0, previewLimit).map((item) => `<span class="appointment-day-preview">
         <strong>${escapeHtml(appointmentTime24(item.time) || "-")}</strong>
         <span>${escapeHtml(item.patient || "-")}</span>
@@ -2407,7 +2462,8 @@ function renderAppointmentCalendar() {
     </div>
     <section class="appointment-day-agenda">
       <h3>${thaiDateLabel(appointmentDate, { weekday: "long" })} · ${selectedRows.length} นัด</h3>
-      ${(holidays.days.get(appointmentDate) || []).map((item) => `<p class="appointment-holiday-detail"><strong>${item.isHoliday ? "วันหยุด" : "วันสำคัญ"}</strong> · ${escapeHtml(item.name)}${item.provisional ? " (รอยืนยัน)" : ""}</p>`).join("")}
+      ${(holidays.days.get(appointmentDate) || []).map((item) => `<p class="appointment-holiday-detail${item.isHoliday ? "" : " appointment-observance"}"><strong>${item.isHoliday ? "วันหยุด" : "วันสำคัญ"}</strong> · ${escapeHtml(item.name)}${item.provisional ? " (รอยืนยัน)" : ""}</p>`).join("")}
+      ${holidays.days.get(appointmentDate)?.some((item) => !item.isHoliday) ? '<p class="muted appointment-observance-source"><a href="https://openworkdays.com/thailand/" target="_blank" rel="noopener noreferrer">OpenWorkdays</a> · <a href="https://duangma.com/wan/loi-krathong" target="_blank" rel="noopener noreferrer">ปฏิทินลอยกระทง</a></p>' : ""}
       ${holidays.status === "unavailable" ? '<p class="muted">ยังโหลดวันหยุดของปีนี้ไม่ได้</p>' : ""}
       ${selectedRows.length ? selectedRows.map(renderAppointmentAgendaItem).join("") : `<p class="muted">${searchTerm || activeFilter !== "ทั้งหมด" ? "ไม่พบนัดหมายที่ตรงกับตัวกรอง" : "ไม่มีนัดหมาย"}</p>`}
     </section>
