@@ -511,6 +511,7 @@ function setView(view) {
   activeFilter = "ทั้งหมด";
   if (view !== "patients") selectedPatientId = null;
   render();
+  if (view === "appointments") refreshCompletedAppointments();
 }
 
 function matchesSearch(row) {
@@ -2499,6 +2500,68 @@ function renderAppointmentAgendaItem(item) {
   </article>`;
 }
 
+async function completeAppointmentInSupabase(id, note) {
+  const response = await fetch(`${supabaseConfig.url}/rest/v1/rpc/complete_appointment`, {
+    method: "POST",
+    headers: supabaseHeaders(),
+    body: JSON.stringify({ appointment_id: id, note }),
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error(`Appointment completion failed: ${response.status}`);
+  const appointment = await response.json();
+  if (appointment?.id !== id || appointment.status !== "ทำแล้ว") {
+    throw new Error("Appointment completion was not confirmed");
+  }
+  return appointment;
+}
+
+let refreshingCompletedAppointments = false;
+
+async function refreshCompletedAppointments() {
+  if (refreshingCompletedAppointments || !isLoggedIn() || currentView !== "appointments"
+      || document.hidden || modal.open || !hasSupabaseConfig()) return;
+  refreshingCompletedAppointments = true;
+  try {
+    const endpoint = new URL(`/rest/v1/${supabaseConfig.table}`, supabaseConfig.url);
+    endpoint.searchParams.set("id", `eq.${supabaseConfig.recordId}`);
+    endpoint.searchParams.set("select", "appointments:data->appointments");
+    const response = await fetch(endpoint, {
+      headers: supabaseHeaders(),
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) return;
+    const [remote] = await response.json();
+    if (!Array.isArray(remote?.appointments) || !isLoggedIn() || currentView !== "appointments"
+        || document.hidden || modal.open) return;
+    const completed = new Map(remote.appointments
+      .filter((item) => item?.status === "ทำแล้ว")
+      .map((item) => [item.id, item]));
+    let changed = false;
+    const appointments = state.appointments.map((item) => {
+      const saved = completed.get(item.id);
+      if (!saved || (item.status === saved.status && item.completionNote === saved.completionNote)) return item;
+      changed = true;
+      return { ...item, status: saved.status, completionNote: saved.completionNote };
+    });
+    if (changed) {
+      state.appointments = appointments;
+      localStorage.setItem(storageKey, JSON.stringify(state));
+      const focused = contentEl.contains(document.activeElement) ? document.activeElement.dataset : null;
+      render();
+      if (focused?.action) {
+        [...contentEl.querySelectorAll("[data-action]")].find((button) =>
+          Object.keys(focused).every((key) => button.dataset[key] === focused[key])
+        )?.focus({ preventScroll: true });
+      }
+    }
+  } catch (error) {
+    console.warn(error.message);
+  } finally {
+    refreshingCompletedAppointments = false;
+  }
+}
+
 function openCompleteAppointment(id) {
   const item = state.appointments.find((row) => row.id === id);
   if (!item || ["ทำแล้ว", "ยกเลิก"].includes(item.status)) return;
@@ -2512,18 +2575,35 @@ function openCompleteAppointment(id) {
     <div class="field full">
       <label for="appointmentCompletionNote">หมายเหตุ (ไม่บังคับ)</label>
       <textarea id="appointmentCompletionNote" name="completionNote" rows="3">${escapeHtml(item.completionNote || "")}</textarea>
-    </div>`;
-  modalSave.onclick = (event) => {
+    </div>
+    <p class="field full muted" id="appointmentCompletionFeedback" role="status" hidden></p>`;
+  const feedback = modalFields.querySelector("#appointmentCompletionFeedback");
+  const controls = [...modal.querySelectorAll("button, textarea")];
+  const preventCancel = (event) => event.preventDefault();
+  modalSave.onclick = async (event) => {
     event.preventDefault();
-    const current = state.appointments.find((row) => row.id === id);
-    if (current && !["ทำแล้ว", "ยกเลิก"].includes(current.status)) {
-      const data = new FormData(modal.querySelector("form"));
-      current.status = "ทำแล้ว";
-      current.completionNote = String(data.get("completionNote") || "").trim();
-      saveState();
+    if (modalSave.disabled) return;
+    const data = new FormData(modal.querySelector("form"));
+    const note = String(data.get("completionNote") || "").trim();
+    controls.forEach((control) => { control.disabled = true; });
+    modal.addEventListener("cancel", preventCancel);
+    feedback.hidden = false;
+    feedback.textContent = "กำลังบันทึกลงฐานข้อมูลกลาง...";
+    try {
+      const saved = await completeAppointmentInSupabase(id, note);
+      state.appointments = state.appointments.map((row) => row.id === id
+        ? { ...row, status: saved.status, completionNote: saved.completionNote }
+        : row);
+      localStorage.setItem(storageKey, JSON.stringify(state));
+      modal.close();
+      render();
+    } catch (error) {
+      console.warn(error.message);
+      feedback.textContent = "ยังยืนยันการบันทึกกับฐานข้อมูลกลางไม่ได้ กรุณาลองอีกครั้ง";
+    } finally {
+      controls.forEach((control) => { control.disabled = false; });
+      modal.removeEventListener("cancel", preventCancel);
     }
-    modal.close();
-    render();
   };
   modal.showModal();
 }
@@ -3492,7 +3572,9 @@ function openForm(view, id, { appointmentTime = "", appointmentFormDate = appoin
         : view === "serviceCatalog" && key === "status"
           ? ' list="serviceStatusOptions" autocomplete="off"'
           : "";
-    const readonlyAttr = !existing && key === "id" && (view === "patients" || view === "serviceCatalog" || view === "courses") ? " readonly" : "";
+    const fixedAppointmentStatus = view === "appointments" && key === "status" && existing?.status === "ทำแล้ว";
+    const generatedReadonlyId = !existing && key === "id" && ["patients", "serviceCatalog", "courses"].includes(view);
+    const readonlyAttr = fixedAppointmentStatus || generatedReadonlyId ? " readonly" : "";
     const control = view === "appointments" && key === "time"
       ? renderAppointmentTimePicker(value)
       : type === "textarea"
@@ -4971,3 +5053,5 @@ setAuthView();
 applyLoginParams();
 render();
 hydrateStateFromSupabase();
+document.addEventListener("visibilitychange", refreshCompletedAppointments);
+setInterval(refreshCompletedAppointments, 15000);
