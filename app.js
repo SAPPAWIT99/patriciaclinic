@@ -511,7 +511,7 @@ function setView(view) {
   activeFilter = "ทั้งหมด";
   if (view !== "patients") selectedPatientId = null;
   render();
-  if (view === "appointments") refreshCompletedAppointments();
+  if (view === "appointments") refreshAppointmentStatuses();
 }
 
 function matchesSearch(row) {
@@ -2483,17 +2483,19 @@ async function confirmAppointment(id, button) {
   const item = state.appointments.find((row) => row.id === id);
   if (!item || !isAppointmentAwaitingConfirmation(item)) return;
   button.disabled = true;
-  const previousStatus = item.status;
-  item.status = "ยืนยันแล้ว";
   try {
-    await saveState({ immediate: true });
+    const saved = await appointmentStatusRequest("confirm_appointment", {
+      appointment_id: id,
+      expected_revision: Number(item.completionRevision || 0)
+    });
+    if (saved?.id !== id || saved.status !== "ยืนยันแล้ว") throw new Error("Appointment confirmation not acknowledged");
+    state.appointments = state.appointments.map((row) =>
+      row.id === id && Number(row.completionRevision || 0) <= saved.completionRevision
+        ? syncAppointmentCompletion(row, saved) : row);
+    localStorage.setItem(storageKey, JSON.stringify(state));
     if (currentView === "appointments" && activeFilter === "รอยืนยัน") activeFilter = "ทั้งหมด";
   } catch (error) {
     console.warn(error.message);
-    if (state.appointments.includes(item) && item.status === "ยืนยันแล้ว") {
-      item.status = previousStatus;
-      localStorage.setItem(storageKey, JSON.stringify(state));
-    }
     alert("ยืนยันนัดกับฐานข้อมูลกลางไม่สำเร็จ กรุณาลองอีกครั้ง");
   } finally {
     render();
@@ -2557,33 +2559,42 @@ function syncAppointmentCompletion(item, saved) {
     ? item : { ...item, ...updates };
 }
 
-let refreshingCompletedAppointments = false;
+let refreshingAppointmentStatuses = false;
 
-async function refreshCompletedAppointments() {
-  if (refreshingCompletedAppointments || !isLoggedIn() || currentView !== "appointments"
+async function appointmentStatusRequest(operation, data) {
+  const response = await fetch(`${supabaseConfig.url}/rest/v1/rpc/${operation}`, {
+    method: "POST",
+    headers: supabaseHeaders(),
+    body: JSON.stringify(data),
+    cache: "no-store",
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!response.ok) throw new Error(`Appointment status request failed: ${response.status}`);
+  return response.json();
+}
+
+async function refreshAppointmentStatuses() {
+  if (refreshingAppointmentStatuses || !isLoggedIn() || currentView !== "appointments"
       || document.hidden || modal.open || !hasSupabaseConfig()) return;
-  refreshingCompletedAppointments = true;
+  refreshingAppointmentStatuses = true;
   try {
-    const endpoint = new URL(`/rest/v1/${supabaseConfig.table}`, supabaseConfig.url);
-    endpoint.searchParams.set("id", `eq.${supabaseConfig.recordId}`);
-    endpoint.searchParams.set("select", "appointments:data->appointments");
-    const response = await fetch(endpoint, {
-      headers: supabaseHeaders(),
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000)
-    });
-    if (!response.ok) return;
-    const [remote] = await response.json();
-    if (!Array.isArray(remote?.appointments) || !isLoggedIn() || currentView !== "appointments"
+    const month = monthKeyFromDate(appointmentDate);
+    const known = Object.fromEntries(state.appointments
+      .filter((item) => item.date?.startsWith(`${month}-`) && item.id)
+      .map((item) => [item.id, [item.status ?? null, Number(item.completionRevision || 0)]]));
+    if (!Object.keys(known).length) return;
+    const changes = await appointmentStatusRequest("appointment_status_changes", { known });
+    if (!Array.isArray(changes) || !changes.length || !isLoggedIn() || currentView !== "appointments"
         || document.hidden || modal.open) return;
-    const completionStates = new Map(remote.appointments
-      .filter((item) => item?.status === "ทำแล้ว" || Number(item?.completionRevision) > 0)
-      .map((item) => [item.id, item]));
+    const remoteStatuses = new Map(changes.map((item) => [item.id, item]));
     let changed = false;
     const appointments = state.appointments.map((item) => {
-      const saved = completionStates.get(item.id);
-      if (!saved || Number(saved.completionRevision || 0) < Number(item.completionRevision || 0)) return item;
-      if (saved.status !== "ทำแล้ว" && Number(saved.completionRevision) === Number(item.completionRevision)) return item;
+      const saved = remoteStatuses.get(item.id);
+      if (!saved || !Object.hasOwn(known, item.id)) return item;
+      const savedRevision = Number(saved.completionRevision || 0);
+      const localRevision = Number(item.completionRevision || 0);
+      if (savedRevision < localRevision) return item;
+      if (savedRevision === localRevision && (item.status ?? null) !== known[item.id][0]) return item;
       const updated = syncAppointmentCompletion(item, saved);
       if (updated !== item) changed = true;
       return updated;
@@ -2602,7 +2613,7 @@ async function refreshCompletedAppointments() {
   } catch (error) {
     console.warn(error.message);
   } finally {
-    refreshingCompletedAppointments = false;
+    refreshingAppointmentStatuses = false;
   }
 }
 
@@ -5101,5 +5112,5 @@ setAuthView();
 applyLoginParams();
 render();
 hydrateStateFromSupabase();
-document.addEventListener("visibilitychange", refreshCompletedAppointments);
-setInterval(refreshCompletedAppointments, 15000);
+document.addEventListener("visibilitychange", refreshAppointmentStatuses);
+setInterval(refreshAppointmentStatuses, 15000);
