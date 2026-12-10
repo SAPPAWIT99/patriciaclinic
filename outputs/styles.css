@@ -7649,6 +7649,17 @@ body {
   background: #fff;
 }
 
+.appointment-day-agenda .appointment-agenda-completed {
+  border-inline-start: 4px solid #19734e;
+  background: #eef8f1;
+}
+
+.appointment-agenda-heading .appointment-completed-badge {
+  background: #19734e;
+  color: #fff;
+  white-space: nowrap;
+}
+
 .appointment-agenda-heading {
   display: flex;
   align-items: baseline;

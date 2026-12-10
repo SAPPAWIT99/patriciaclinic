@@ -2359,16 +2359,17 @@ function renderAppointmentCalendar() {
 
 function renderAppointmentAgendaItem(item) {
   const id = escapeHtml(item.id);
+  const isCompleted = item.status === "ทำแล้ว";
   const isOpen = !["ทำแล้ว", "ยกเลิก"].includes(item.status);
   const details = [
     ["เบอร์โทร", item.phone || patientByName(item.patient).phone],
     ["แพทย์", item.doctor],
     ["บริการ", item.service]
   ];
-  return `<article class="appointment-agenda-item">
+  return `<article class="appointment-agenda-item${isCompleted ? " appointment-agenda-completed" : ""}">
     <header class="appointment-agenda-heading">
       <h4><span>${escapeHtml(appointmentTime24(item.time) || "-")}</span> ${escapeHtml(item.patient || "-")}</h4>
-      ${badge(item.status || "-")}
+      ${isCompleted ? '<span class="badge appointment-completed-badge"><span aria-hidden="true">&#10003;</span> ทำแล้ว</span>' : badge(item.status || "-")}
     </header>
     <dl class="appointment-details">
       ${details.map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(value || "-")}</dd></div>`).join("")}
