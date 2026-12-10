@@ -7553,15 +7553,29 @@ body {
   inset: 4px 4px auto auto;
   display: grid;
   place-items: center;
-  width: 23px;
-  min-height: 23px;
+  width: 26px;
+  min-height: 26px;
   padding: 0;
   border-radius: 5px;
 }
 
+.appointment-day-cell .appointment-day-add.secondary {
+  background: #176048;
+  border-color: #104837;
+  color: #fff;
+}
+
+.appointment-day-cell .appointment-day-add.secondary:hover {
+  background: #104837;
+}
+
 .appointment-day-add svg {
-  width: 13px;
-  height: 13px;
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
 }
 
 .appointment-month-grid .appointment-calendar-day {
@@ -7600,8 +7614,8 @@ body {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 1px 4px;
-  min-height: 22px;
-  padding-inline-end: 23px;
+  min-height: 26px;
+  padding-inline-end: 26px;
 }
 
 .appointment-day-heading > strong {
@@ -7613,6 +7627,27 @@ body {
   color: #176048;
   font-size: 12px;
   line-height: 1.3;
+}
+
+.appointment-holiday-label,
+.appointment-holiday-detail {
+  border-radius: 4px;
+  background: #fff0cd;
+  color: #70470b;
+}
+
+.appointment-holiday-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 2px 4px;
+  font-size: 12px;
+}
+
+.appointment-holiday-detail {
+  margin: 0;
+  padding: 6px 10px;
+  overflow-wrap: anywhere;
 }
 
 .appointment-day-preview {
@@ -7751,12 +7786,12 @@ body {
 @media (max-width: 620px) {
   .appointment-day-cell .appointment-day-add {
     inset: 3px 2px auto auto;
-    width: 20px;
-    min-height: 22px;
+    width: 21px;
+    min-height: 24px;
   }
 
   .appointment-day-heading {
-    padding-inline-end: 19px;
+    padding-inline-end: 20px;
   }
 
   .appointment-day-agenda {

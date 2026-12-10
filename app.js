@@ -2297,9 +2297,56 @@ function renderAppointmentAvailability(date) {
   </details>`;
 }
 
+const thaiHolidaysByYear = new Map();
+
+function loadThaiHolidays(year) {
+  if (thaiHolidaysByYear.has(year)) return thaiHolidaysByYear.get(year);
+  const entry = { days: new Map(), status: "loading" };
+  thaiHolidaysByYear.set(year, entry);
+  fetch(`https://thxi.org/data/holidays/v1/${year}.json`, {
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(8000)
+  })
+    .then((response) => {
+      if (!response.ok) throw new Error("Holiday calendar unavailable");
+      return response.json();
+    })
+    .then(({ holidays }) => {
+      if (!Array.isArray(holidays)) throw new Error("Invalid holiday calendar");
+      for (const holiday of holidays) {
+        if (typeof holiday?.date !== "string" || !holiday.date.startsWith(`${year}-`)
+            || typeof holiday.name?.th !== "string" || !holiday.name.th.trim()) continue;
+        const day = {
+          name: holiday.name.th.trim(),
+          provisional: holiday.status !== "confirmed",
+          isHoliday: Boolean(holiday.dayOff?.government || holiday.dayOff?.private)
+        };
+        const events = entry.days.get(holiday.date) || [];
+        events.push(day);
+        entry.days.set(holiday.date, events);
+      }
+      entry.status = "ready";
+    })
+    .catch(() => { entry.status = "unavailable"; })
+    .finally(() => {
+      if (currentView === "appointments" && Number(appointmentDate.slice(0, 4)) === year) {
+        const focused = contentEl.contains(document.activeElement) ? document.activeElement.dataset : null;
+        render();
+        if (focused?.action) {
+          [...contentEl.querySelectorAll("[data-action]")].find((button) =>
+            Object.keys(focused).every((key) => button.dataset[key] === focused[key])
+          )?.focus({ preventScroll: true });
+        }
+      }
+    });
+  return entry;
+}
+
 function renderAppointmentCalendar() {
   const monthKey = monthKeyFromDate(appointmentDate);
   const [year, month] = monthKey.split("-").map(Number);
+  const holidays = loadThaiHolidays(year);
   const firstDay = new Date(year, month - 1, 1);
   const daysInMonth = new Date(year, month, 0).getDate();
   const weekdays = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
@@ -2315,18 +2362,22 @@ function renderAppointmentCalendar() {
   const cells = Array.from({ length: firstDay.getDay() }, () => '<span aria-hidden="true"></span>');
   for (let day = 1; day <= daysInMonth; day += 1) {
     const date = `${monthKey}-${String(day).padStart(2, "0")}`;
-    const rows = byDate.get(date) || [];
+    const rows = (byDate.get(date) || []).filter((item) => item.status !== "ทำแล้ว");
+    const holidaysToday = holidays.days.get(date) || [];
+    const previewLimit = holidaysToday.length ? 1 : 2;
+    const holidayLabel = holidaysToday.map((item) => item.name + (item.provisional ? " (รอยืนยัน)" : "")).join(" · ");
     cells.push(`<div class="appointment-day-cell">
       <button type="button" class="appointment-calendar-day" data-action="appointmentDay" data-date="${date}"
       aria-pressed="${date === appointmentDate}" ${date === todayIso ? 'aria-current="date"' : ""}
-      aria-label="${thaiDateLabel(date)} · ${rows.length} นัด">
+      aria-label="${thaiDateLabel(date)} · ${rows.length} นัด${holidayLabel ? ` · ${escapeHtml(holidayLabel)}` : ""}">
       <span class="appointment-day-heading"><strong>${day}</strong>${rows.length ? `<small>${rows.length} นัด</small>` : ""}</span>
-      ${rows.slice(0, 2).map((item) => `<span class="appointment-day-preview">
+      ${holidayLabel ? `<span class="appointment-holiday-label" title="${escapeHtml(holidayLabel)}">${escapeHtml(holidayLabel)}</span>` : ""}
+      ${rows.slice(0, previewLimit).map((item) => `<span class="appointment-day-preview">
         <strong>${escapeHtml(appointmentTime24(item.time) || "-")}</strong>
         <span>${escapeHtml(item.patient || "-")}</span>
         <small>${escapeHtml(item.service || "-")}</small>
       </span>`).join("")}
-      ${rows.length > 2 ? `<span class="appointment-day-more">+${rows.length - 2} นัด</span>` : ""}
+      ${rows.length > previewLimit ? `<span class="appointment-day-more">+${rows.length - previewLimit} นัด</span>` : ""}
       </button>
       <button type="button" class="secondary appointment-day-add" data-action="addAppointmentOnDay" data-date="${date}"
         aria-label="เพิ่มนัดหมาย ${thaiDateLabel(date)}" title="เพิ่มนัดหมาย">${icons.plus}</button>
@@ -2356,6 +2407,8 @@ function renderAppointmentCalendar() {
     </div>
     <section class="appointment-day-agenda">
       <h3>${thaiDateLabel(appointmentDate, { weekday: "long" })} · ${selectedRows.length} นัด</h3>
+      ${(holidays.days.get(appointmentDate) || []).map((item) => `<p class="appointment-holiday-detail"><strong>${item.isHoliday ? "วันหยุด" : "วันสำคัญ"}</strong> · ${escapeHtml(item.name)}${item.provisional ? " (รอยืนยัน)" : ""}</p>`).join("")}
+      ${holidays.status === "unavailable" ? '<p class="muted">ยังโหลดวันหยุดของปีนี้ไม่ได้</p>' : ""}
       ${selectedRows.length ? selectedRows.map(renderAppointmentAgendaItem).join("") : `<p class="muted">${searchTerm || activeFilter !== "ทั้งหมด" ? "ไม่พบนัดหมายที่ตรงกับตัวกรอง" : "ไม่มีนัดหมาย"}</p>`}
     </section>
   </section>`;
