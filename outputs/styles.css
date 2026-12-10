@@ -7543,6 +7543,27 @@ body {
   color: var(--muted);
 }
 
+.appointment-day-cell {
+  position: relative;
+  min-width: 0;
+}
+
+.appointment-day-cell .appointment-day-add {
+  position: absolute;
+  inset: 4px 4px auto auto;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  min-height: 23px;
+  padding: 0;
+  border-radius: 5px;
+}
+
+.appointment-day-add svg {
+  width: 13px;
+  height: 13px;
+}
+
 .appointment-month-grid .appointment-calendar-day {
   display: flex;
   flex-direction: column;
@@ -7550,6 +7571,7 @@ body {
   justify-content: start;
   gap: 4px;
   height: 172px;
+  width: 100%;
   min-width: 0;
   overflow: hidden;
   padding: 5px;
@@ -7578,6 +7600,8 @@ body {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 1px 4px;
+  min-height: 22px;
+  padding-inline-end: 23px;
 }
 
 .appointment-day-heading > strong {
@@ -7725,6 +7749,16 @@ body {
 }
 
 @media (max-width: 620px) {
+  .appointment-day-cell .appointment-day-add {
+    inset: 3px 2px auto auto;
+    width: 20px;
+    min-height: 22px;
+  }
+
+  .appointment-day-heading {
+    padding-inline-end: 19px;
+  }
+
   .appointment-day-agenda {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -7738,7 +7772,7 @@ body {
   }
 
   .appointment-day-heading small {
-    font-size: 11px;
+    display: none;
   }
 }
 

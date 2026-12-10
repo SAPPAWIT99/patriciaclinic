@@ -2316,7 +2316,8 @@ function renderAppointmentCalendar() {
   for (let day = 1; day <= daysInMonth; day += 1) {
     const date = `${monthKey}-${String(day).padStart(2, "0")}`;
     const rows = byDate.get(date) || [];
-    cells.push(`<button type="button" class="appointment-calendar-day" data-action="appointmentDay" data-date="${date}"
+    cells.push(`<div class="appointment-day-cell">
+      <button type="button" class="appointment-calendar-day" data-action="appointmentDay" data-date="${date}"
       aria-pressed="${date === appointmentDate}" ${date === todayIso ? 'aria-current="date"' : ""}
       aria-label="${thaiDateLabel(date)} · ${rows.length} นัด">
       <span class="appointment-day-heading"><strong>${day}</strong>${rows.length ? `<small>${rows.length} นัด</small>` : ""}</span>
@@ -2326,7 +2327,10 @@ function renderAppointmentCalendar() {
         <small>${escapeHtml(item.service || "-")}</small>
       </span>`).join("")}
       ${rows.length > 2 ? `<span class="appointment-day-more">+${rows.length - 2} นัด</span>` : ""}
-    </button>`);
+      </button>
+      <button type="button" class="secondary appointment-day-add" data-action="addAppointmentOnDay" data-date="${date}"
+        aria-label="เพิ่มนัดหมาย ${thaiDateLabel(date)}" title="เพิ่มนัดหมาย">${icons.plus}</button>
+    </div>`);
   }
   const selectedRows = byDate.get(appointmentDate) || [];
   const monthLabel = firstDay.toLocaleDateString("th-TH", { month: "long", year: "numeric" });
@@ -3326,7 +3330,7 @@ const viewConfig = {
   }
 };
 
-function openForm(view, id, { appointmentTime = "" } = {}) {
+function openForm(view, id, { appointmentTime = "", appointmentFormDate = appointmentDate } = {}) {
   syncStaffSalesLabels();
   const setup = viewConfig[view];
   const existing = id ? state[view].find((item) => item.id === id) : null;
@@ -3359,7 +3363,7 @@ function openForm(view, id, { appointmentTime = "" } = {}) {
       : !existing && view === "courses" && key === "total" ? 1
       : !existing && view === "courses" && key === "status" ? "ใช้งานอยู่"
       : !existing && (key === "dfPercent" || key === "commissionPercent") ? 10
-      : view === "appointments" && key === "date" ? appointmentDate
+      : view === "appointments" && key === "date" ? appointmentFormDate
       : view === "appointments" && key === "time" ? appointmentTime
       : key === "date" || key === "lastVisit" || key === "startDate" ? todayIso
       : "";
@@ -4638,6 +4642,9 @@ contentEl.addEventListener("click", (event) => {
   }
   if (button.dataset.action === "appointmentSlot") {
     openForm("appointments", undefined, { appointmentTime: button.dataset.time });
+  }
+  if (button.dataset.action === "addAppointmentOnDay") {
+    openForm("appointments", undefined, { appointmentFormDate: button.dataset.date });
   }
   if (button.dataset.action === "rescheduleAppointment") openRescheduleAppointment(button.dataset.id);
   if (button.dataset.action === "completeAppointment") openCompleteAppointment(button.dataset.id);
