@@ -7658,7 +7658,30 @@ body {
 }
 
 .appointment-day-heading > strong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
   font-size: 16px;
+}
+
+.appointment-wan-phra {
+  display: inline-flex;
+  flex: none;
+}
+
+.appointment-wan-phra-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.appointment-day-agenda .appointment-wan-phra-detail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff0db;
+  color: #734313;
 }
 
 .appointment-day-heading small,
@@ -7880,6 +7903,15 @@ body {
   .appointment-day-heading small {
     font-size: 10px;
     white-space: nowrap;
+  }
+
+  .appointment-day-heading > strong {
+    font-size: 14px;
+  }
+
+  .appointment-day-heading .appointment-wan-phra-icon {
+    width: 13px;
+    height: 13px;
   }
 
   .appointment-holiday-label {

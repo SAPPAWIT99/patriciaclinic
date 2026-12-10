@@ -2403,6 +2403,8 @@ function renderAppointmentCalendar() {
   const monthKey = monthKeyFromDate(appointmentDate);
   const [year, month] = monthKey.split("-").map(Number);
   const holidays = loadThaiHolidays(year);
+  const wanPhra = new Set(wanPhraMonths[year]?.split(" ")[month - 1]?.match(/\d{2}/g) || []);
+  const monkIcon = '<svg class="appointment-wan-phra-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="#e87824" d="M3 21c0-4.7 4-8 9-8s9 3.3 9 8c-4 2-14 2-18 0Z"/><path fill="#ffb24e" d="M7 14c2.2 1.8 5.4 4.1 10.9 7.8-2 .6-4.2.8-6.5.8L5 16.7Z"/><circle fill="#f5ca9a" cx="12" cy="8" r="6"/><path fill="none" stroke="#70412c" stroke-width="1.2" stroke-linecap="round" d="M8.6 8.3q1 .8 2 0m2.8 0q1 .8 2 0m-4.6 2.7q1.2 1 2.4 0"/></svg>';
   const firstDay = new Date(year, month - 1, 1);
   const daysInMonth = new Date(year, month, 0).getDate();
   const weekdays = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
@@ -2423,11 +2425,12 @@ function renderAppointmentCalendar() {
     const holidaysToday = holidays.days.get(date) || [];
     const previewLimit = holidaysToday.length ? 1 : 2;
     const holidayLabel = holidaysToday.map((item) => item.name + (item.provisional ? " (รอยืนยัน)" : "")).join(" · ");
+    const isWanPhra = wanPhra.has(date.slice(-2));
     cells.push(`<div class="appointment-day-cell">
       <button type="button" class="appointment-calendar-day" data-action="appointmentDay" data-date="${date}"
       aria-pressed="${date === appointmentDate}" ${date === todayIso ? 'aria-current="date"' : ""}
-      aria-label="${thaiDateLabel(date)} · ${rows.length} นัด${holidayLabel ? ` · ${escapeHtml(holidayLabel)}` : ""}">
-      <span class="appointment-day-heading"><strong>${day}</strong>${rows.length ? `<small>${rows.length} นัด</small>` : ""}</span>
+      aria-label="${thaiDateLabel(date)} · ${rows.length} นัด${isWanPhra ? " · วันพระ" : ""}${holidayLabel ? ` · ${escapeHtml(holidayLabel)}` : ""}">
+      <span class="appointment-day-heading"><strong>${day}${isWanPhra ? `<span class="appointment-wan-phra" title="วันพระ">${monkIcon}</span>` : ""}</strong>${rows.length ? `<small>${rows.length} นัด</small>` : ""}</span>
       ${holidayLabel ? `<span class="appointment-holiday-label${holidaysToday.some((item) => item.isHoliday) ? "" : " appointment-observance"}" title="${escapeHtml(holidayLabel)}">${escapeHtml(holidayLabel)}</span>` : ""}
       ${rows.slice(0, previewLimit).map((item) => `<span class="appointment-day-preview">
         <strong>${escapeHtml(appointmentTime24(item.time) || "-")}</strong>
@@ -2467,6 +2470,7 @@ function renderAppointmentCalendar() {
         <h3>${thaiDateLabel(appointmentDate, { weekday: "long" })} · ${selectedRows.length} นัด</h3>
         <button type="button" class="secondary appointment-mobile-add" data-action="addAppointmentOnDay" data-date="${appointmentDate}">${icons.plus}เพิ่มนัด</button>
       </header>
+      ${wanPhra.has(appointmentDate.slice(-2)) ? `<p class="appointment-holiday-detail appointment-wan-phra-detail">${monkIcon} <strong>วันพระ</strong></p>` : ""}
       ${(holidays.days.get(appointmentDate) || []).map((item) => `<p class="appointment-holiday-detail${item.isHoliday ? "" : " appointment-observance"}"><strong>${item.isHoliday ? "วันหยุด" : "วันสำคัญ"}</strong> · ${escapeHtml(item.name)}${item.provisional ? " (รอยืนยัน)" : ""}</p>`).join("")}
       ${holidays.days.get(appointmentDate)?.some((item) => !item.isHoliday) ? '<p class="muted appointment-observance-source"><a href="https://openworkdays.com/thailand/" target="_blank" rel="noopener noreferrer">OpenWorkdays</a> · <a href="https://duangma.com/wan/loi-krathong" target="_blank" rel="noopener noreferrer">ปฏิทินลอยกระทง</a></p>' : ""}
       ${holidays.status === "unavailable" ? '<p class="muted">ยังโหลดวันหยุดของปีนี้ไม่ได้</p>' : ""}
