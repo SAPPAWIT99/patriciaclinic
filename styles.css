@@ -7650,15 +7650,24 @@ body {
 }
 
 .appointment-day-agenda .appointment-agenda-completed {
-  border-color: #75ad8d;
-  border-inline-start: 4px solid #19734e;
-  background: #bce7ca;
+  border-color: #589b70;
+  border-inline-start: 4px solid #105d38;
+  background: #96d5a8;
 }
 
 .appointment-agenda-heading .appointment-completed-badge {
-  background: #19734e;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #105d38;
   color: #fff;
   white-space: nowrap;
+}
+
+.appointment-completed-badge > span {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .appointment-agenda-heading {
@@ -7702,6 +7711,11 @@ body {
 .appointment-time-picker select {
   width: 100%;
   min-width: 0;
+}
+
+.appointment-completion-note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .appointment-detail-actions {

@@ -2374,6 +2374,7 @@ function renderAppointmentAgendaItem(item) {
     <dl class="appointment-details">
       ${details.map(([label, value]) => `<div><dt>${label}</dt><dd>${escapeHtml(value || "-")}</dd></div>`).join("")}
     </dl>
+    ${item.completionNote ? `<div class="appointment-completion-note"><strong>หมายเหตุ</strong> ${escapeHtml(item.completionNote)}</div>` : ""}
     <div class="appointment-detail-actions">
       ${isOpen ? `
         <button type="button" data-action="completeAppointment" data-id="${id}">ทำแล้ว</button>
@@ -2383,6 +2384,35 @@ function renderAppointmentAgendaItem(item) {
       <button type="button" class="danger" data-action="delete" data-view="appointments" data-id="${id}">${icons.trash}ลบ</button>
     </div>
   </article>`;
+}
+
+function openCompleteAppointment(id) {
+  const item = state.appointments.find((row) => row.id === id);
+  if (!item || ["ทำแล้ว", "ยกเลิก"].includes(item.status)) return;
+  setModalSize("compact");
+  modalTitle.textContent = "ยืนยันว่ารับบริการแล้ว";
+  modalSave.textContent = "ยืนยันทำแล้ว";
+  modalFields.onclick = null;
+  modalFields.oninput = null;
+  modalFields.innerHTML = `
+    <div class="field full"><strong>${escapeHtml(appointmentTime24(item.time))} · ${escapeHtml(item.patient || "-")}</strong></div>
+    <div class="field full">
+      <label for="appointmentCompletionNote">หมายเหตุ (ไม่บังคับ)</label>
+      <textarea id="appointmentCompletionNote" name="completionNote" rows="3">${escapeHtml(item.completionNote || "")}</textarea>
+    </div>`;
+  modalSave.onclick = (event) => {
+    event.preventDefault();
+    const current = state.appointments.find((row) => row.id === id);
+    if (current && !["ทำแล้ว", "ยกเลิก"].includes(current.status)) {
+      const data = new FormData(modal.querySelector("form"));
+      current.status = "ทำแล้ว";
+      current.completionNote = String(data.get("completionNote") || "").trim();
+      saveState();
+    }
+    modal.close();
+    render();
+  };
+  modal.showModal();
 }
 
 function openRescheduleAppointment(id) {
@@ -3459,7 +3489,7 @@ function openForm(view, id, { appointmentTime = "" } = {}) {
       item.patient = `${item.firstName || ""} ${item.lastName || ""}`.trim();
       syncPatientFromRecord(item);
     }
-    const savedItem = view === "courses" && existing ? { ...existing, ...item } : item;
+    const savedItem = existing && ["courses", "appointments"].includes(view) ? { ...existing, ...item } : item;
     if (existing) {
       state[view] = state[view].map((row) => row.id === id ? savedItem : row);
     } else {
@@ -4610,14 +4640,7 @@ contentEl.addEventListener("click", (event) => {
     openForm("appointments", undefined, { appointmentTime: button.dataset.time });
   }
   if (button.dataset.action === "rescheduleAppointment") openRescheduleAppointment(button.dataset.id);
-  if (button.dataset.action === "completeAppointment") {
-    const item = state.appointments.find((row) => row.id === button.dataset.id);
-    if (item && !["ทำแล้ว", "ยกเลิก"].includes(item.status)) {
-      item.status = "ทำแล้ว";
-      saveState();
-      render();
-    }
-  }
+  if (button.dataset.action === "completeAppointment") openCompleteAppointment(button.dataset.id);
   if (button.dataset.action === "outstandingPeriod") {
     outstandingPeriod = button.dataset.period || "all";
     render();
