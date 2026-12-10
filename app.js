@@ -2462,7 +2462,10 @@ function renderAppointmentCalendar() {
       ${cells.join("")}
     </div>
     <section class="appointment-day-agenda">
-      <h3>${thaiDateLabel(appointmentDate, { weekday: "long" })} · ${selectedRows.length} นัด</h3>
+      <header class="appointment-agenda-toolbar">
+        <h3>${thaiDateLabel(appointmentDate, { weekday: "long" })} · ${selectedRows.length} นัด</h3>
+        <button type="button" class="secondary appointment-mobile-add" data-action="addAppointmentOnDay" data-date="${appointmentDate}">${icons.plus}เพิ่มนัด</button>
+      </header>
       ${(holidays.days.get(appointmentDate) || []).map((item) => `<p class="appointment-holiday-detail${item.isHoliday ? "" : " appointment-observance"}"><strong>${item.isHoliday ? "วันหยุด" : "วันสำคัญ"}</strong> · ${escapeHtml(item.name)}${item.provisional ? " (รอยืนยัน)" : ""}</p>`).join("")}
       ${holidays.days.get(appointmentDate)?.some((item) => !item.isHoliday) ? '<p class="muted appointment-observance-source"><a href="https://openworkdays.com/thailand/" target="_blank" rel="noopener noreferrer">OpenWorkdays</a> · <a href="https://duangma.com/wan/loi-krathong" target="_blank" rel="noopener noreferrer">ปฏิทินลอยกระทง</a></p>' : ""}
       ${holidays.status === "unavailable" ? '<p class="muted">ยังโหลดวันหยุดของปีนี้ไม่ได้</p>' : ""}

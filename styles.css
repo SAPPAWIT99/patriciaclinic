@@ -7704,6 +7704,10 @@ body {
   grid-column: 1 / -1;
 }
 
+.appointment-agenda-toolbar .appointment-mobile-add {
+  display: none;
+}
+
 .appointment-day-agenda h3,
 .appointment-agenda-heading h4,
 .appointment-details dd {
@@ -7795,14 +7799,14 @@ body {
 }
 
 @media (max-width: 620px) {
-  .appointment-day-cell .appointment-day-add {
-    inset: 3px 2px auto auto;
-    width: 21px;
-    min-height: 24px;
+  .appointment-calendar {
+    min-width: 0;
   }
 
-  .appointment-day-heading {
-    padding-inline-end: 20px;
+  .appointment-day-cell .appointment-day-add,
+  .appointment-day-preview,
+  .appointment-day-more {
+    display: none;
   }
 
   .appointment-day-agenda {
@@ -7810,15 +7814,53 @@ body {
   }
 
   .appointment-month-grid .appointment-calendar-day {
-    padding: 3px;
+    position: relative;
+    height: 56px;
+    min-height: 0;
+    padding: 4px 1px;
+    align-items: center;
+    text-align: center;
+    line-height: 1.2;
   }
 
-  .appointment-day-preview {
-    padding-inline: 1px;
+  .appointment-day-heading {
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    min-height: 0;
+    padding: 0;
   }
 
   .appointment-day-heading small {
-    display: none;
+    font-size: 10px;
+    white-space: nowrap;
+  }
+
+  .appointment-holiday-label {
+    position: absolute;
+    inset-block-end: 4px;
+    inset-inline-start: calc(50% - 3px);
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    border-radius: 50%;
+    background: #a96b12;
+    font-size: 0;
+  }
+
+  .appointment-holiday-label.appointment-observance {
+    background: #2979ae;
+  }
+
+  .appointment-agenda-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+  }
+
+  .appointment-agenda-toolbar .appointment-mobile-add {
+    display: inline-flex;
   }
 }
 
