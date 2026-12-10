@@ -4888,9 +4888,6 @@ contentEl.addEventListener("click", (event) => {
     appointmentDate = button.dataset.date || todayIso;
     render();
     contentEl.querySelector(`[data-action="appointmentDay"][data-date="${appointmentDate}"]`)?.focus({ preventScroll: true });
-    if (button.dataset.action === "appointmentDay" && event.detail) {
-      contentEl.querySelector(".appointment-day-agenda h3")?.scrollIntoView({ block: "nearest" });
-    }
   }
   if (button.dataset.action === "appointmentSlot") {
     openForm("appointments", undefined, { appointmentTime: button.dataset.time });
