@@ -2409,7 +2409,8 @@ function renderAppointmentCalendar() {
   const byDate = new Map();
   const appointments = state.appointments
     .filter((item) => item.date?.startsWith(monthKey) && matchesSearch(item)
-      && (activeFilter === "ทั้งหมด" || item.status === activeFilter))
+      && (activeFilter === "ทั้งหมด" || item.status === activeFilter
+        || (activeFilter === "รอยืนยัน" && isAppointmentAwaitingConfirmation(item))))
     .sort((a, b) => appointmentTime24(a.time).localeCompare(appointmentTime24(b.time)));
   appointments.forEach((item) => {
     if (!byDate.has(item.date)) byDate.set(item.date, []);
@@ -2474,6 +2475,31 @@ function renderAppointmentCalendar() {
   </section>`;
 }
 
+function isAppointmentAwaitingConfirmation(item) {
+  return ["รอคอนเฟิร์มเวลา", "รอยืนยัน"].includes(String(item.status || "").trim());
+}
+
+async function confirmAppointment(id, button) {
+  const item = state.appointments.find((row) => row.id === id);
+  if (!item || !isAppointmentAwaitingConfirmation(item)) return;
+  button.disabled = true;
+  const previousStatus = item.status;
+  item.status = "ยืนยันแล้ว";
+  try {
+    await saveState({ immediate: true });
+    if (currentView === "appointments" && activeFilter === "รอยืนยัน") activeFilter = "ทั้งหมด";
+  } catch (error) {
+    console.warn(error.message);
+    if (state.appointments.includes(item) && item.status === "ยืนยันแล้ว") {
+      item.status = previousStatus;
+      localStorage.setItem(storageKey, JSON.stringify(state));
+    }
+    alert("ยืนยันนัดกับฐานข้อมูลกลางไม่สำเร็จ กรุณาลองอีกครั้ง");
+  } finally {
+    render();
+  }
+}
+
 function renderAppointmentAgendaItem(item) {
   const id = escapeHtml(item.id);
   const isCompleted = item.status === "ทำแล้ว";
@@ -2493,6 +2519,7 @@ function renderAppointmentAgendaItem(item) {
     </dl>
     ${item.completionNote ? `<div class="appointment-completion-note"><strong>หมายเหตุ</strong> ${escapeHtml(item.completionNote)}</div>` : ""}
     <div class="appointment-detail-actions">
+      ${isAppointmentAwaitingConfirmation(item) ? `<button type="button" class="secondary" data-action="confirmAppointment" data-id="${id}">ยืนยันนัด</button>` : ""}
       ${isOpen ? `
         <button type="button" data-action="completeAppointment" data-id="${id}">ทำแล้ว</button>
         <button type="button" class="secondary" data-action="rescheduleAppointment" data-id="${id}">${icons.calendar}เลื่อนนัด</button>
@@ -4859,6 +4886,7 @@ contentEl.addEventListener("click", (event) => {
   if (button.dataset.action === "rescheduleAppointment") openRescheduleAppointment(button.dataset.id);
   if (button.dataset.action === "completeAppointment") openAppointmentCompletion(button.dataset.id);
   if (button.dataset.action === "reopenAppointment") openAppointmentCompletion(button.dataset.id, false);
+  if (button.dataset.action === "confirmAppointment") confirmAppointment(button.dataset.id, button);
   if (button.dataset.action === "outstandingPeriod") {
     outstandingPeriod = button.dataset.period || "all";
     render();
