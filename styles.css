@@ -7650,8 +7650,9 @@ body {
 }
 
 .appointment-day-agenda .appointment-agenda-completed {
+  border-color: #75ad8d;
   border-inline-start: 4px solid #19734e;
-  background: #eef8f1;
+  background: #bce7ca;
 }
 
 .appointment-agenda-heading .appointment-completed-badge {
