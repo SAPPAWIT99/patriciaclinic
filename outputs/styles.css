@@ -7535,6 +7535,9 @@ body {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 3px;
+  padding: 4px;
+  border-radius: 8px;
+  background: #e9f4fd;
 }
 
 .appointment-weekday {
@@ -7591,21 +7594,35 @@ body {
   padding: 5px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #fff;
+  background: #f8fcff;
   color: var(--ink);
   box-shadow: none;
   text-align: left;
 }
 
-.appointment-month-grid .appointment-calendar-day:hover,
-.appointment-month-grid .appointment-calendar-day[aria-pressed="true"] {
-  border-color: var(--primary);
-  background: #e8f4ed;
+.appointment-month-grid .appointment-calendar-day:hover {
+  border-color: #5b99c6;
+  background: #e1f0fd;
   transform: none;
 }
 
 .appointment-month-grid .appointment-calendar-day[aria-current="date"] {
   box-shadow: inset 0 3px 0 var(--primary);
+}
+
+.appointment-month-grid .appointment-calendar-day[aria-pressed="true"] {
+  border-color: #155486;
+  background: #bbdfff;
+  box-shadow: inset 0 0 0 2px #155486;
+}
+
+.appointment-calendar-day[aria-pressed="true"] .appointment-day-heading > strong {
+  min-width: 20px;
+  padding-inline: 2px;
+  border-radius: 4px;
+  background: #155486;
+  color: #fff;
+  text-align: center;
 }
 
 .appointment-day-heading {
