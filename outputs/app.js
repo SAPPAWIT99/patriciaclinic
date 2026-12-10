@@ -2495,24 +2495,36 @@ function renderAppointmentAgendaItem(item) {
         <button type="button" class="secondary" data-action="rescheduleAppointment" data-id="${id}">${icons.calendar}เลื่อนนัด</button>
       ` : ""}
       <button type="button" class="secondary" data-action="edit" data-view="appointments" data-id="${id}">${icons.edit}แก้ไข</button>
+      ${isCompleted ? `<button type="button" class="secondary" data-action="reopenAppointment" data-id="${id}">ย้อนสถานะทำแล้ว</button>` : ""}
       <button type="button" class="danger" data-action="delete" data-view="appointments" data-id="${id}">${icons.trash}ลบ</button>
     </div>
   </article>`;
 }
 
-async function completeAppointmentInSupabase(id, note) {
-  const response = await fetch(`${supabaseConfig.url}/rest/v1/rpc/complete_appointment`, {
+async function setAppointmentCompletionInSupabase(id, completed, note, revision) {
+  const response = await fetch(`${supabaseConfig.url}/rest/v1/rpc/set_appointment_completion`, {
     method: "POST",
     headers: supabaseHeaders(),
-    body: JSON.stringify({ appointment_id: id, note }),
+    body: JSON.stringify({ appointment_id: id, completed, note, expected_revision: revision }),
     signal: AbortSignal.timeout(12000)
   });
   if (!response.ok) throw new Error(`Appointment completion failed: ${response.status}`);
   const appointment = await response.json();
-  if (appointment?.id !== id || appointment.status !== "ทำแล้ว") {
+  if (appointment?.id !== id || (appointment.status === "ทำแล้ว") !== completed) {
     throw new Error("Appointment completion was not confirmed");
   }
   return appointment;
+}
+
+function syncAppointmentCompletion(item, saved) {
+  const updates = {
+    status: saved.status,
+    completionNote: saved.completionNote || "",
+    completionPreviousStatus: saved.completionPreviousStatus ?? null,
+    completionRevision: Number(saved.completionRevision || 0)
+  };
+  return Object.entries(updates).every(([key, value]) => item[key] === value)
+    ? item : { ...item, ...updates };
 }
 
 let refreshingCompletedAppointments = false;
@@ -2534,15 +2546,17 @@ async function refreshCompletedAppointments() {
     const [remote] = await response.json();
     if (!Array.isArray(remote?.appointments) || !isLoggedIn() || currentView !== "appointments"
         || document.hidden || modal.open) return;
-    const completed = new Map(remote.appointments
-      .filter((item) => item?.status === "ทำแล้ว")
+    const completionStates = new Map(remote.appointments
+      .filter((item) => item?.status === "ทำแล้ว" || Number(item?.completionRevision) > 0)
       .map((item) => [item.id, item]));
     let changed = false;
     const appointments = state.appointments.map((item) => {
-      const saved = completed.get(item.id);
-      if (!saved || (item.status === saved.status && item.completionNote === saved.completionNote)) return item;
-      changed = true;
-      return { ...item, status: saved.status, completionNote: saved.completionNote };
+      const saved = completionStates.get(item.id);
+      if (!saved || Number(saved.completionRevision || 0) < Number(item.completionRevision || 0)) return item;
+      if (saved.status !== "ทำแล้ว" && Number(saved.completionRevision) === Number(item.completionRevision)) return item;
+      const updated = syncAppointmentCompletion(item, saved);
+      if (updated !== item) changed = true;
+      return updated;
     });
     if (changed) {
       state.appointments = appointments;
@@ -2562,20 +2576,21 @@ async function refreshCompletedAppointments() {
   }
 }
 
-function openCompleteAppointment(id) {
+function openAppointmentCompletion(id, completed = true) {
   const item = state.appointments.find((row) => row.id === id);
-  if (!item || ["ทำแล้ว", "ยกเลิก"].includes(item.status)) return;
+  if (!item || item.status === "ยกเลิก" || (item.status === "ทำแล้ว") === completed) return;
+  const revision = Number(item.completionRevision || 0);
   setModalSize("compact");
-  modalTitle.textContent = "ยืนยันว่ารับบริการแล้ว";
-  modalSave.textContent = "ยืนยันทำแล้ว";
+  modalTitle.textContent = completed ? "ยืนยันว่ารับบริการแล้ว" : "ย้อนสถานะทำแล้ว";
+  modalSave.textContent = completed ? "ยืนยันทำแล้ว" : "ยืนยันย้อนสถานะ";
   modalFields.onclick = null;
   modalFields.oninput = null;
   modalFields.innerHTML = `
     <div class="field full"><strong>${escapeHtml(appointmentTime24(item.time))} · ${escapeHtml(item.patient || "-")}</strong></div>
-    <div class="field full">
+    ${completed ? `<div class="field full">
       <label for="appointmentCompletionNote">หมายเหตุ (ไม่บังคับ)</label>
       <textarea id="appointmentCompletionNote" name="completionNote" rows="3">${escapeHtml(item.completionNote || "")}</textarea>
-    </div>
+    </div>` : '<p class="field full muted">นัดจะกลับมาในปฏิทิน และหมายเหตุตอนกดทำแล้วจะถูกล้าง</p>'}
     <p class="field full muted" id="appointmentCompletionFeedback" role="status" hidden></p>`;
   const feedback = modalFields.querySelector("#appointmentCompletionFeedback");
   const controls = [...modal.querySelectorAll("button, textarea")];
@@ -2590,10 +2605,11 @@ function openCompleteAppointment(id) {
     feedback.hidden = false;
     feedback.textContent = "กำลังบันทึกลงฐานข้อมูลกลาง...";
     try {
-      const saved = await completeAppointmentInSupabase(id, note);
+      const saved = await setAppointmentCompletionInSupabase(id, completed, note, revision);
       state.appointments = state.appointments.map((row) => row.id === id
-        ? { ...row, status: saved.status, completionNote: saved.completionNote }
+        ? syncAppointmentCompletion(row, saved)
         : row);
+      if (!completed) activeFilter = "ทั้งหมด";
       localStorage.setItem(storageKey, JSON.stringify(state));
       modal.close();
       render();
@@ -4838,7 +4854,8 @@ contentEl.addEventListener("click", (event) => {
     openForm("appointments", undefined, { appointmentFormDate: button.dataset.date });
   }
   if (button.dataset.action === "rescheduleAppointment") openRescheduleAppointment(button.dataset.id);
-  if (button.dataset.action === "completeAppointment") openCompleteAppointment(button.dataset.id);
+  if (button.dataset.action === "completeAppointment") openAppointmentCompletion(button.dataset.id);
+  if (button.dataset.action === "reopenAppointment") openAppointmentCompletion(button.dataset.id, false);
   if (button.dataset.action === "outstandingPeriod") {
     outstandingPeriod = button.dataset.period || "all";
     render();
